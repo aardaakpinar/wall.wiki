@@ -1,5 +1,16 @@
-# Content starts here
-```
+## Blog System
+
+The `blog` card fetches the `{url}.md` file for each path listed under `items[].url` and parses its frontmatter plus Markdown content.
+
+### Frontmatter format
+
+```markdown
+---
+title: Post Title
+description: Short description
+date: 2026-06-02
+tags: tag1, tag2, tag3
+---
 
 Parsed fields:
 
