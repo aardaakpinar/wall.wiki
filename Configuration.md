@@ -212,3 +212,17 @@ theme:
 When either `light` or `dark` is used, Wall listens to the user's system preference (`prefers-color-scheme`) and updates automatically when it changes; it also keeps `document.documentElement.style.colorScheme` in sync. If only `light` or only `dark` is provided, the missing mode falls back to whichever one is available.
 
 > Only the token names listed above are supported (any key not in the map is ignored); tokens without a value keep their CSS defaults.
+
+## Blog System
+
+The `blog` card fetches the `{url}.md` file for each path listed under `items[].url` and parses its frontmatter plus Markdown content.
+
+### Frontmatter format
+
+```markdown
+---
+title: Post Title
+description: Short description
+date: 2026-06-02
+tags: tag1, tag2, tag3
+---
