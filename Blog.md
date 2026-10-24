@@ -1,67 +1,91 @@
 ## Blog System
 
-The `blog` card fetches the `{url}.md` file for each path listed under `items[].url` and parses its frontmatter plus Markdown content.
+The `blog` component turns standard Markdown files into Bento Grid preview cards and an integrated reading modal overlay.
 
-### Frontmatter format
+In `config.yaml`, provide an array of item paths pointing to markdown files:
+
+```yaml
+- type: blog
+  cols: 2
+  items:
+      - url: posts/get-started        # Fetches "posts/get-started.md"
+      - url: posts/why-wall
+      - url: posts/blog
+```
+
+> Note: Do not include the `.md` extension in the `url` property; it is automatically appended when fetching the content.
+
+---
+
+### Frontmatter Format
+
+Each post should start with an optional YAML frontmatter header between `---` fences:
 
 ```markdown
 ---
-title: Post Title
-description: Short description
-date: 2026-06-02
-tags: tag1, tag2, tag3
+title: Getting Started with Wall
+description: Learn how to set up your Bento Grid portfolio in less than 5 minutes.
+date: 2026-10-24
+tags: tutorial, quickstart, setup
 ---
+
+# Getting Started
+
+Welcome to your new portfolio...
 ```
 
-Parsed fields:
+#### Metadata Fields
 
-- `title` → defaults to `"Untitled Post"` if omitted
-- `description` → defaults to an empty string
-- `date` → shown as a small date label on the card
-- `tags` → a comma-separated list; each one becomes its own `.tag` badge
+| Field | Fallback / Default | Description |
+|---|---|---|
+| `title` | `"Untitled Post"` | Main heading of the post card and modal. |
+| `description` | `""` | Brief summary shown on the preview card (justified text). |
+| `date` | `""` | Publication date string displayed in the card and header meta. |
+| `tags` | `[]` | Comma-separated list of tags rendered as `.tag` badges. |
 
-If no frontmatter block (`--- ... ---`) is found, the entire file content is treated as the body (content) and metadata is left empty.
-
-### Card and modal behavior
-
-- The blog card on the grid shows the date, title, description, and tags.
-- Clicking the card (or pressing `Enter`/`Space` on it via keyboard) converts the Markdown to HTML using `marked`, sanitizes it with `sanitizeHtml()`, and opens it in a modal (`#blog-modal`).
-- The modal closes by clicking the overlay background or the close button.
-- If a `getPostMeta()` request fails (404, etc.), that post is silently dropped from the list (`filter(Boolean)`) — it doesn't break the whole blog card.
-- Multiple `blog` cards can exist on the same page; each is isolated with a unique `data-blog-id` based on `crypto.randomUUID()` (when supported).
-
-### Markdown render errors
-
-If `marked.parse()` throws, Wall falls back to HTML-escaping the raw text and converting double line breaks into `<p>` tags (so the page never breaks).
+*If frontmatter is omitted, the entire file content is treated as Markdown body.*
 
 ---
 
-## Security: HTML Escaping & Sanitization
+### Card Behavior & Featured Layout
 
-Every component runs user-supplied data (from `config.yaml` or Markdown) through the helpers in `src/scripts/core/html.js` before injecting it into HTML:
-
-| Function | Purpose |
-|---|---|
-| `escapeHtml(value)` | Escapes `&`, `<`, `>`, `"`, `'` into HTML entities |
-| `escapeAttribute(value)` | Same as `escapeHtml` (used for attribute values) |
-| `escapeCssUrl(value)` | Escapes quotes/backslashes/line breaks for values placed inside `url(...)` |
-| `safeUrl(value, fallback="#")` | Blocks empty values and `javascript:`/`data:`-scheme URLs, returning `fallback` if unsafe |
-| `sanitizeHtml(html)` | Used only for blog Markdown output: strips `script`, `iframe`, `object`, `embed`, `link`, `meta` tags; removes all `on*` event attributes; strips `javascript:`/`data:` values from `href`/`src` |
-
-This gives basic XSS / link-injection protection for content coming from `config.yaml` or blog Markdown files. However, the sanitization is scoped (only the listed tags/attributes are filtered), so content sources should still be trusted.
+- **Reading Time:** Wall automatically estimates reading time based on total word count (~200 words per minute) and displays it on the card (e.g. `2 min read`).
+- **Featured 3-Post Layout:** When a `blog` card has exactly 3 items and no explicit column/row override, the first post automatically becomes a featured card spanning 2 rows tall.
+- **Resilience:** If an individual post fails to fetch (e.g. 404 or network issue), it is safely omitted without breaking the rest of the cards on the grid.
 
 ---
 
-## Runtime & Asset URL Resolution
+### Reading Panel (Modal)
 
-`resolvePackageUrl(path)` (`core/runtime.js`) converts relative paths — like `profile.avatar` or an `image` card's `image` field — into absolute URLs, resolved against the package's base URL:
+When a visitor clicks a blog card or presses `Enter`/`Space` while focused on it:
 
-- If `path` is empty, is already an external URL (starts with a scheme like `http:`, `https:`, or `//...`), or starts with `#`, it's returned **as-is**.
-- Otherwise it's resolved via `new URL(path, packageBaseUrl)`.
+1. The reading panel opens as a full-page accessible overlay (`#blog-modal`).
+2. Post Markdown is parsed into HTML using Wall's built-in parser and passed through `sanitizeHtml()`.
+3. If the Markdown body already begins with an `# H1` heading, Wall avoids duplicating the title; otherwise, it inserts an `<h1>` from the post metadata.
+4. Body scrolling on `document.body` is locked while the reader is active.
+5. **Accessibility & Keyboard Navigation:**
+   - Focus is automatically placed on the close button (`&times;`).
+   - The focus is trapped inside the modal during `Tab` / `Shift+Tab`.
+   - Pressing `Escape` or clicking the overlay background smoothly closes the modal and returns focus back to the triggering card.
 
-`packageBaseUrl` is computed automatically at runtime by the `main.js` loader:
+---
 
-- If the script is loaded from a `.../assets/scripts/main.js` path (a built distribution), the base is taken two levels up.
-- Otherwise (CDN/source usage), it's taken one level up.
+### Markdown & Security Details
 
-This lets relative asset paths (like `docs/images/logo.png`) resolve correctly whether loaded via CDN (`<script src=".../public/main.js">`) or from a local build output. `window.__WALL_PACKAGE_BASE_URL__` can also be set manually if needed — `app.js` checks for it at startup and applies it via `setPackageBaseUrl()`.
+Wall includes built-in Markdown rendering and security sanitization in `src/core/markdown.js` and `src/core/html.js`:
+
+#### Built-in Markdown Engine
+- Headings (`#` through `######`)
+- Paragraphs & line breaks
+- Blockquotes (`>`)
+- Unordered (`-`, `*`, `+`) and ordered (`1.`) lists
+- Fenced code blocks with language tagging (\`\`\`js ...)
+- Inline code (\`code\`), bold (`**` or `__`), italic (`*` or `_`), strikethrough (`~~`)
+- Safe links and images (`[text](url)` and `![alt](url)`)
+- Horizontal rules (`---`, `***`, `___`)
+
+#### HTML Escaping & Sanitization
+Every component ensures all dynamic input is escaped:
+- `escapeHtml(value)` escapes `&`, `<`, `>`, `"`, `'`.
+- `safeUrl(url)` blocks dangerous URI schemes like `javascript:` and `data:`.
+- `sanitizeHtml(html)` strips potentially hazardous tags (`<script>`, `<iframe>`, `<object>`, `<embed>`, `<link>`, `<meta>`) and removes all inline event handlers (`onclick`, `onload`, etc.) before presenting rendered Markdown content.
